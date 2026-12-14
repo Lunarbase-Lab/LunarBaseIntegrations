@@ -1,8 +1,20 @@
 # LunarBase PropAMM Integration
 
-Integration reference for LunarBase quotes and swaps, including the `lunarbase-pmm-math` 0.4.1 API. Pricing uses an operator-published Q64.96 anchor, directional fees and immediate amount-dependent punishment.
+Integration reference for LunarBase quotes and swaps.
 
-## Pools
+## Diamond V2 on BNB Smart Chain
+
+Add the new BNB/USDT, BTCB/USDT, and NVDAB/USDT markets alongside the existing
+single-pair source. Start with the [aggregator integration guide](docs/diamond-v2.md).
+It links the [deployment registry](mainnet/diamond-v2.json),
+[trading ABI](abi/DiamondV2.trading.abi.json), [RPC quickstart](examples/diamond-v2-rpc/README.md),
+and [Foundry fork tests](examples/diamond-v2-foundry/README.md).
+
+## Single-pair pools
+
+The single-pair pools use an operator-published Q64.96 anchor, directional
+fees and immediate amount-dependent punishment. See the
+[`lunarbase-pmm-math` 0.4.1 API](docs/offchain-integration.md).
 
 | Network | Chain ID | Pair (X / Y) | Pool proxy |
 | --- | --- | --- | --- |
@@ -17,14 +29,14 @@ Call the proxy. Both pools use `address(0)` as token X; wrapped native tokens ar
 
 Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented quote/swap surface and trading-state/event decoding. [abi/Pool.abi.json](abi/Pool.abi.json) is the complete Pool application ABI. Neither includes UUPS administration methods.
 
-## Integration path
+## Single-pair integration path
 
 1. Select chain and Pool proxy from the registry, then read a coherent state snapshot and the actual caller's fee policy.
 2. Quote using the Pool with `eth_call.from` set to the execution caller, or use `lunarbase-pmm-math` with inputs from that snapshot.
 3. Execute the appropriate native, direct-allowance or Permit2 entrypoint with `amountOutMinimum` and a deadline.
 4. Refresh state after successful swaps and operator updates. A swap changes directional fees and reserves; a quote does not.
 
-## Documentation
+## Single-pair documentation
 
 | Guide | Content |
 | --- | --- |
@@ -37,7 +49,7 @@ Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented qu
 | [API examples](docs/api-examples.md) | Base ETH/USDC quote examples |
 | [Security](docs/security.md) | Execution and operational assumptions |
 
-## Quote semantics
+## Single-pair quote semantics
 
 `feeBidX24` applies to X -> Y and `feeAskX24` to Y -> X. Each quote includes the current input's punishment. A successful swap persists the increased directional fee; an operator update replaces the pricing epoch. Caller multiplication applies after the base fee's integer rounding. The Q24 sentinel `0xffffff` means conceptual 100%.
 

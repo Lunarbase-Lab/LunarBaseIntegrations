@@ -4,6 +4,8 @@ A hosted instance has its own chain, configured pools and rollout schedule. Disc
 
 The existing hosted API base URL is `https://api-pmm.lunarbase.gg/api`, with Swagger at `/api/v1`. Confirm that the chosen host serves the intended chain before using it. Adding a Base pool to this repository does not configure a hosted instance.
 
+For Diamond V2 quotes and swaps, see the [Diamond V2 RPC guide](diamond-v2.md).
+
 ## Routes and authentication
 
 Paths below are relative to `/api`.

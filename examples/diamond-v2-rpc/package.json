@@ -1,0 +1,14 @@
+{
+  "name": "lunarbase-diamond-v2-rpc-example",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "diamond": "node diamond.mjs"
+  },
+  "dependencies": {
+    "viem": "2.58.13"
+  }
+}

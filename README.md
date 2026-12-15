@@ -20,6 +20,7 @@ Keep each V2 lane disabled until it passes the [routing checks](docs/diamond-v2.
 V2 uses `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE` for native BNB.
 V1 uses `address(0)`.
 
+<a id="pools"></a>
 <a id="single-pair-pools"></a>
 
 ## V1 Single-pair pools
@@ -43,6 +44,7 @@ Call the proxy. Both pools use `address(0)` as token X; wrapped native tokens ar
 
 Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented quote/swap surface and trading-state/event decoding. [abi/Pool.abi.json](abi/Pool.abi.json) is the complete Pool application ABI. Neither includes UUPS administration methods.
 
+<a id="integration-path"></a>
 <a id="single-pair-integration-path"></a>
 
 ### V1 integration path
@@ -52,6 +54,7 @@ Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented qu
 3. Execute the appropriate native, direct-allowance or Permit2 entrypoint with `amountOutMinimum` and a deadline.
 4. Refresh state after successful swaps and operator updates. A swap changes directional fees and reserves; a quote does not.
 
+<a id="documentation"></a>
 <a id="single-pair-documentation"></a>
 
 ### V1 documentation
@@ -67,6 +70,7 @@ Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented qu
 | [API examples](docs/api-examples.md) | Base ETH/USDC quote examples |
 | [Security](docs/security.md) | Execution and operational assumptions |
 
+<a id="quote-semantics"></a>
 <a id="single-pair-quote-semantics"></a>
 
 ### V1 quote semantics

@@ -6,7 +6,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "diamond": "node diamond.mjs"
+    "diamond": "node diamond.mjs",
+    "test": "node --test diamond.test.mjs"
   },
   "dependencies": {
     "viem": "2.58.13"

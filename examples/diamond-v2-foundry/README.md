@@ -17,7 +17,10 @@ forge test --fork-url "$BSC_RPC_URL" --fork-block-number 139305818 --no-storage-
 
 The tests use fork-local state changes and signatures. They check:
 
-- Legacy BNB/USDT and Diamond BNB/USDT execution through one router.
+- V1 and V2 BNB/USDT execution through one router, including a V1 swap
+  with a recipient balance check during both a V2 lane pause and a global
+  V2 pause. Separate tests mock V1 pause and stale prices to check that
+  the router excludes V1 while V2 remains available.
 - Exact-input and exact-output in both directions across BNB, BTCB, and
   NVDAB, including recipient balances, quote parity, and swap events.
 - Native BNB and WBNB conversion, exact-output refunds, ERC-20 approvals,

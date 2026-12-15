@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
-import {AggregatorHarness, IDiamondTrading, IERC20Route, IWrappedBNB} from "../src/AggregatorHarness.sol";
+import {AggregatorHarness, IDiamondTrading, IERC20Route, IV1Trading, IWrappedBNB} from "../src/AggregatorHarness.sol";
 
 interface IDiamondFixture {
     struct Config {
@@ -106,20 +106,20 @@ contract DiamondCoexistenceTest is Test {
         }
         vm.stopPrank();
 
-        uint40 deadline = uint40(block.timestamp + 120);
+        uint40 pushDeadline = uint40(block.number + 120);
         IDiamondFixture.ConfigUpdate[] memory settings = new IDiamondFixture.ConfigUpdate[](3);
         IDiamondFixture.Price[] memory prices = new IDiamondFixture.Price[](3);
         uint40[3] memory syntheticPrices = [uint40(650_000_000), 95_000_000_000, 180_000_000];
         for (uint256 i; i < assets.length; ++i) {
             settings[i] = IDiamondFixture.ConfigUpdate(
-                assets[i], IDiamondFixture.Config(1000, 2000, 5000, 5000, 25, 4975), 63, deadline
+                assets[i], IDiamondFixture.Config(1000, 2000, 5000, 5000, 25, 4975), 63, pushDeadline
             );
             prices[i] = IDiamondFixture.Price(assets[i], syntheticPrices[i]);
         }
         address operator = FIXTURE.OPERATOR_1();
         vm.startPrank(operator);
-        FIXTURE.updateCurves_0x01b3aa9c(deadline, settings, prices);
-        FIXTURE.update_0x102f01b9f(deadline, prices);
+        FIXTURE.updateCurves_0x01b3aa9c(pushDeadline, settings, prices);
+        FIXTURE.update_0x102f01b9f(pushDeadline, prices);
         vm.stopPrank();
 
         IERC20Route(USDT).approve(address(router), type(uint256).max);
@@ -127,13 +127,17 @@ contract DiamondCoexistenceTest is Test {
         IERC20Route(NVDAB).approve(address(router), type(uint256).max);
     }
 
-    function testV1AndV2CoexistOnSameRouter() public {
-        uint256 size = 0.01 ether;
+    function _checkV1Sale(uint256 size) private {
         uint256 legacy = router.quoteV1Native(size, true);
         assertGt(legacy, 0, "legacy pool must be available");
         uint256 initial = _balance(USDT, recipient);
         assertEq(router.swapV1Native{value: size}(recipient, legacy), legacy);
         assertEq(_balance(USDT, recipient) - initial, legacy);
+    }
+
+    function testV1AndV2CoexistOnSameRouter() public {
+        uint256 size = 0.01 ether;
+        _checkV1Sale(size);
         _checkExactIn(NATIVE, USDT, size);
         uint256 cashIn = 5 ether;
         uint256 buyQuote = router.quoteV1Native(cashIn, false);
@@ -260,13 +264,27 @@ contract DiamondCoexistenceTest is Test {
         assertGt(router.quoteOut(50 ether, BTCB, USDT), 0);
     }
 
+    function testRouterSkipsPausedV1() public {
+        vm.mockCall(address(router.V1()), abi.encodeCall(IV1Trading.paused, ()), abi.encode(true));
+        assertEq(router.quoteV1Native(0.01 ether, true), 0);
+        assertEq(router.quoteV1Native(5 ether, false), 0);
+        assertGt(router.quoteIn(0.01 ether, NATIVE, USDT), 0);
+    }
+
+    function testRouterSkipsStaleV1() public {
+        vm.mockCall(address(router.V1()), abi.encodeCall(IV1Trading.isFresh, ()), abi.encode(false));
+        assertEq(router.quoteV1Native(0.01 ether, true), 0);
+        assertEq(router.quoteV1Native(5 ether, false), 0);
+        assertGt(router.quoteIn(0.01 ether, NATIVE, USDT), 0);
+    }
+
     function testLanePauseDoesNotDisableOtherLaneOrLegacy() public {
         vm.prank(owner);
         FIXTURE.setLanePaused(NATIVE, true);
         assertEq(router.quoteIn(0.01 ether, NATIVE, USDT), 0);
         assertEq(router.quoteOut(0.01 ether, USDT, NATIVE), 0);
         assertGt(router.quoteIn(0.0001 ether, BTCB, USDT), 0);
-        assertGt(router.quoteV1Native(0.01 ether, true), 0);
+        _checkV1Sale(0.01 ether);
         vm.expectRevert();
         router.swapIn{value: 0.01 ether}(
             IDiamondTrading.ExactIn(NATIVE, USDT, recipient, 0.01 ether, 1, block.timestamp)
@@ -291,7 +309,7 @@ contract DiamondCoexistenceTest is Test {
         assertGt(POOL.quoteExactOut(0.01 ether, USDT, NVDAB), 0, "fresh raw quote survives global pause");
         assertEq(router.quoteIn(0.0001 ether, BTCB, USDT), 0);
         assertEq(router.quoteOut(0.01 ether, USDT, NVDAB), 0);
-        assertGt(router.quoteV1Native(0.01 ether, true), 0);
+        _checkV1Sale(0.01 ether);
         vm.expectRevert(bytes4(keccak256("EnforcedPause()")));
         router.swapIn{value: 0.01 ether}(
             IDiamondTrading.ExactIn(NATIVE, USDT, recipient, 0.01 ether, 1, block.timestamp)

@@ -39,6 +39,8 @@ interface IDiamondTrading {
 }
 
 interface IV1Trading {
+    function paused() external view returns (bool);
+    function isFresh() external view returns (bool);
     function quoteExactIn(address tokenIn, address tokenOut, uint256 amountIn) external view returns (uint256);
     function swapExactIn(IDiamondTrading.ExactIn calldata input) external returns (uint256);
     function swapExactInNative(address tokenOut, address recipient, uint256 minimum, uint256 deadline)
@@ -61,6 +63,7 @@ contract AggregatorHarness {
     receive() external payable {}
 
     function quoteV1Native(uint256 amount, bool sellNative) external view returns (uint256) {
+        if (V1.paused() || !V1.isFresh()) return 0;
         return sellNative ? V1.quoteExactIn(address(0), CASH, amount) : V1.quoteExactIn(CASH, address(0), amount);
     }
 

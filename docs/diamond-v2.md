@@ -131,15 +131,30 @@ your own executor to verify its routing and settlement.
 
 ## Quote through RPC
 
-The [RPC quickstart](../examples/diamond-v2-rpc/README.md) contains a runnable
-quote and simulation command. The snippets below use Viem 2.x and run from
-the repository root with
-`BSC_RPC_URL` and `DIAMOND_CALLER` set. Use the immediate caller that the pool
-will see, including the router address if the router executes the swap.
-Set `DIAMOND_ASSET` to `BNB`, `BTCB`, or `NVDAB`.
-These direct-call examples assume the MEV tax is disabled. For a routed
-swap, follow the [transaction fee checks](#off-chain-pricing-and-transaction-fees)
-and simulate the transaction through your router.
+For a ready-to-run CLI, use the [RPC quickstart](../examples/diamond-v2-rpc/README.md).
+To run the JavaScript below, save the quote snippet as
+`examples/diamond-v2-rpc/demo.mjs` next to `diamond.mjs`. This lets Node
+resolve the same Viem dependency as the CLI. From the repository root, run
+
+~~~sh
+npm ci --prefix examples/diamond-v2-rpc
+export BSC_RPC_URL='https://bsc-rpc.publicnode.com'
+export DIAMOND_CALLER='0x000000000000000000000000000000000000dEaD'
+export DIAMOND_ASSET='BNB'
+node examples/diamond-v2-rpc/demo.mjs
+~~~
+
+Choose `BNB`, `BTCB`, or `NVDAB`. The sample caller is for public quotes.
+For a direct swap, use the actual caller. These examples assume the MEV
+tax is disabled.
+
+**For routed trades**, a direct call with the router as `DIAMOND_CALLER`
+sets both `msg.sender` and `tx.origin` to the router. In a real transaction
+the Diamond sees the router as `msg.sender` and the original sender as
+`tx.origin`. When `blacklistFeeMultiplier() > 1`, the origin's blacklist
+status can change a partner's fee exemption. Treat this direct quote as
+preliminary. Follow the [transaction fee checks](#off-chain-pricing-and-transaction-fees)
+and simulate the complete router call from the real sender.
 
 The amount is the first argument to both quote functions. BID quotes the
 base asset into USDT. ASK quotes USDT into the base asset. Quote amounts
@@ -150,9 +165,9 @@ import { readFileSync } from 'node:fs';
 import { createPublicClient, formatUnits, getAddress, http, parseUnits } from 'viem';
 import { bsc } from 'viem/chains';
 
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
-const deployment = readJson('./mainnet/diamond-v2.json');
-const abi = readJson('./abi/DiamondV2.trading.abi.json');
+const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+const deployment = readJson('../../mainnet/diamond-v2.json');
+const abi = readJson('../../abi/DiamondV2.trading.abi.json');
 const symbol = process.env.DIAMOND_ASSET ?? 'BNB';
 const market = deployment.pairs.find(({ asset }) => asset.symbol === symbol);
 if (!market) throw new Error('Unknown Diamond V2 market');
@@ -229,8 +244,9 @@ the Diamond's immediate caller and the signed spender is the Diamond. An
 aggregator can also collect user funds through its own Permit2 flow and
 settle with the direct Diamond overload using the router's allowance.
 
-The examples below reuse the RPC setup above. They check both pauses and
-the update block before quoting. For the exact-output example, the target
+Append the functions below to `demo.mjs`. Each function checks both
+pauses and the update block, then quotes and simulates the direct swap
+at that same block. For the exact-output example, the target
 is 0.0001 BTCB or 0.01 units of the other base assets.
 
 ~~~js
@@ -253,7 +269,7 @@ async function prepareExactInput() {
   if (amountOutMinimum === 0n) throw new Error('Exact-input quote unavailable');
 
   return publicClient.simulateContract({
-    ...contract, functionName: 'swapExactIn',
+    ...contract, blockNumber: block.number, functionName: 'swapExactIn',
     args: [{
       assetIn: base.address,
       assetOut: cash.address,
@@ -278,7 +294,7 @@ async function prepareExactOutput() {
   const amountInMaximum = (amountIn * 10_050n + 9_999n) / 10_000n;
 
   return publicClient.simulateContract({
-    ...contract, functionName: 'swapExactOut',
+    ...contract, blockNumber: block.number, functionName: 'swapExactOut',
     args: [{
       assetIn: cash.address,
       assetOut: base.address,
@@ -293,9 +309,10 @@ async function prepareExactOutput() {
 ~~~
 
 The maximum and minimum use 50 bps of slippage. The exact-input minimum
-rounds down, and the exact-output maximum rounds up. After a successful
-simulation, submit its `request` with a BSC wallet client for the same
-account when the user confirms the trade.
+rounds down, and the exact-output maximum rounds up. Pinning the block
+makes the comparison reproducible. Before submitting a user-confirmed
+trade, refresh the quote and simulate the full transaction on current
+state with the original user limits. Skip the route if the limits fail.
 
 ## Events and reserves
 

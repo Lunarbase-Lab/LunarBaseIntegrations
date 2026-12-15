@@ -94,7 +94,7 @@ async function main([symbol, side, mode, amount, action = 'quote']) {
   };
   const value = input.native ? (exactIn ? rawAmount : amountInMaximum) : 0n;
   const simulated = await client.simulateContract({
-    ...contract,
+    ...atBlock,
     functionName: exactIn ? 'swapExactIn' : 'swapExactOut',
     args: [order],
     value,

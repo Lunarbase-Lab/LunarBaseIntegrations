@@ -7,7 +7,7 @@
       "pools": {
         "ETH/USDC": {
           "proxy": "0x0000eFC4ec03a7c47D3a38A9Be7Ff1d52dD01b99",
-          "implementation": "0x4e87177c1084Fc322a44105654F05bDE83D4d7E2",
+          "implementation": "0xcd109ba8e07B635dbccDB4bdbD8aA1926fC0E0F3",
           "tokenX": "0x0000000000000000000000000000000000000000",
           "tokenY": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
           "decimalsX": 18,
@@ -20,7 +20,7 @@
       "pools": {
         "BNB/USDT": {
           "proxy": "0x00007904d186680C709519e71f4Dc3e2DF8f1b99",
-          "implementation": "0xef700199E3E56333b92baf0BA12594DfA9A8e656",
+          "implementation": "0xEb6F884877e4C9E9f78b81f6dA7352CB0E8d64FC",
           "tokenX": "0x0000000000000000000000000000000000000000",
           "tokenY": "0x55d398326f99059fF775485246999027B3197955",
           "decimalsX": 18,

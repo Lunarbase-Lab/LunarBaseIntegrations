@@ -1,16 +1,28 @@
 # LunarBase PropAMM Integration
 
-Integration reference for LunarBase quotes and swaps.
+**Keep your V1 integration when adding V2.** Both versions list BNB/USDT
+on BNB Smart Chain. Register them as separate liquidity sources and check
+each source independently before routing.
 
-## Diamond V2 on BNB Smart Chain
+| Version | Deployment | Markets | Integration files |
+| --- | --- | --- | --- |
+| [V1 · Single-pair pools](#v1-single-pair-pools) | One proxy per pair | Base ETH/USDC and BSC BNB/USDT | [Registry](mainnet/addresses.json) · [Trading ABI](abi/Pool.trading.abi.json) · [Off-chain math](docs/offchain-integration.md) |
+| [V2 · Diamond](#v2-diamond) | One BSC contract with a shared USDT reserve | BNB/USDT, BTCB/USDT and NVDAB/USDT | [Registry](mainnet/diamond-v2.json) · [Trading ABI](abi/DiamondV2.trading.abi.json) · [Aggregator guide](docs/diamond-v2.md) |
 
-Add the new BNB/USDT, BTCB/USDT, and NVDAB/USDT markets alongside the existing
-single-pair source. Start with the [aggregator integration guide](docs/diamond-v2.md).
-It links the [deployment registry](mainnet/diamond-v2.json),
-[trading ABI](abi/DiamondV2.trading.abi.json), [RPC quickstart](examples/diamond-v2-rpc/README.md),
-and [Foundry fork tests](examples/diamond-v2-foundry/README.md).
+<a id="diamond-v2-on-bnb-smart-chain"></a>
 
-## Single-pair pools
+## V2 Diamond
+
+Use the [V2 guide](docs/diamond-v2.md) to register each lane, then try the
+[RPC quickstart](examples/diamond-v2-rpc/README.md) and
+[Foundry fork tests](examples/diamond-v2-foundry/README.md).
+Keep each V2 lane disabled until it passes the [routing checks](docs/diamond-v2.md#routing-checks).
+V2 uses `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE` for native BNB.
+V1 uses `address(0)`.
+
+<a id="single-pair-pools"></a>
+
+## V1 Single-pair pools
 
 The single-pair pools use an operator-published Q64.96 anchor, directional
 fees and immediate amount-dependent punishment. See the
@@ -25,18 +37,24 @@ Call the proxy. Both pools use `address(0)` as token X; wrapped native tokens ar
 
 [mainnet/addresses.json](mainnet/addresses.json) records the pool proxies, implementation addresses, tokens and decimals. Older mainnet and testnet records remain historical references; they do not establish compatibility with this integration.
 
-## ABI
+<a id="abi"></a>
+
+### V1 ABI
 
 Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented quote/swap surface and trading-state/event decoding. [abi/Pool.abi.json](abi/Pool.abi.json) is the complete Pool application ABI. Neither includes UUPS administration methods.
 
-## Single-pair integration path
+<a id="single-pair-integration-path"></a>
+
+### V1 integration path
 
 1. Select chain and Pool proxy from the registry, then read a coherent state snapshot and the actual caller's fee policy.
 2. Quote using the Pool with `eth_call.from` set to the execution caller, or use `lunarbase-pmm-math` with inputs from that snapshot.
 3. Execute the appropriate native, direct-allowance or Permit2 entrypoint with `amountOutMinimum` and a deadline.
 4. Refresh state after successful swaps and operator updates. A swap changes directional fees and reserves; a quote does not.
 
-## Single-pair documentation
+<a id="single-pair-documentation"></a>
+
+### V1 documentation
 
 | Guide | Content |
 | --- | --- |
@@ -49,7 +67,9 @@ Use [abi/Pool.trading.abi.json](abi/Pool.trading.abi.json) for the documented qu
 | [API examples](docs/api-examples.md) | Base ETH/USDC quote examples |
 | [Security](docs/security.md) | Execution and operational assumptions |
 
-## Single-pair quote semantics
+<a id="single-pair-quote-semantics"></a>
+
+### V1 quote semantics
 
 `feeBidX24` applies to X -> Y and `feeAskX24` to Y -> X. Each quote includes the current input's punishment. A successful swap persists the increased directional fee; an operator update replaces the pricing epoch. Caller multiplication applies after the base fee's integer rounding. The Q24 sentinel `0xffffff` means conceptual 100%.
 

@@ -12,12 +12,10 @@ to identify a market.
 | [RPC quickstart](../examples/diamond-v2-rpc/README.md) | Run a quote or swap simulation with Node.js and Viem |
 | [Foundry tests](../examples/diamond-v2-foundry/README.md) | Run V1 and V2 through one test router on a BSC fork |
 
-**Deployment status.** At BSC block `139305818` on 14 December 2026, the
-contract and all three lanes were paused. `latestUpdateBlock(asset)` was zero
-on each lane. The shared reserve held 1,000 USDT. Read `paused()` and
-`lanePaused(asset)` at runtime before routing orders. Fresh raw quotes can
-remain nonzero during a global pause even though swaps revert. Treat either
-pause flag or a zero quote as unavailable.
+**Deployment snapshot.** At BSC block `139482440` on 15 December 2026, the
+Diamond and all three lanes were paused. Prices had expired, base reserves
+were zero and the shared reserve held 1,000 USDT. The registry records an
+earlier observation. Run the [routing checks](#routing-checks) on live state.
 
 | Market | Lane ID | Base asset | Decimals |
 | --- | ---: | --- | ---: |
@@ -33,10 +31,10 @@ address with the [trading ABI](../abi/DiamondV2.trading.abi.json).
 ## Add Diamond V2 alongside the single-pair pools
 
 - Register Diamond V2 as an additional liquidity source alongside the
-  existing single-pair adapter. Use a separate source identifier, such as
-  `lunarbase-diamond-v2`, and keep an independent enable flag for each
-  Diamond lane. The single-pair adapter continues to discover its pairs
-  with `X()` and `Y()`.
+  existing [V1 single-pair adapter](../README.md#v1-single-pair-pools).
+  Use a separate source identifier, such as `lunarbase-diamond-v2`, and
+  keep an independent enable flag for each Diamond lane. The V1 adapter
+  continues to discover its pairs with `X()` and `Y()`.
 - Key each Diamond market by chain ID, Diamond address, and lane ID. Seed
   discovery from the Diamond registry and verify the IDs with
   `laneId(asset)`. Pass the ordered assets to quote and swap calls.
@@ -51,13 +49,69 @@ address with the [trading ABI](../abi/DiamondV2.trading.abi.json).
   and different return layouts for `lane(address)` and
   `partners(address,address)`. Use RPC quotes as the reference when
   validating an off-chain simulator against Diamond V2.
-- Simulate the full route from its actual sender to verify caller-dependent
-  pricing, token transfers, allowances, native value, and the final recipient.
-  Ship the Diamond adapter with the lanes disabled. The operator needs to
-  configure each lane's pricing curve, publish fresh prices, fund the base
-  assets and shared USDT reserve, and clear the global and lane pauses.
-  Make each lane eligible when it returns an executable quote and the router
-  simulation satisfies the trade limits.
+- Ship the Diamond adapter with the lanes disabled. Enable each lane
+  independently once it has a configured curve, fresh price, sufficient
+  liquidity and a successful simulation through your executor.
+
+## Routing checks
+
+Read the following state at one canonical block. Repeat the checks when the
+block changes and before submitting the route.
+
+1. **Check both pauses.** Exclude every V2 lane if `paused()` is true.
+   If only `lanePaused(asset)` is true, exclude that lane. In a funded fork
+   test all 12 raw quotes stayed positive during a global pause, while
+   swaps reverted. V1 has its own pause state.
+2. **Check the price for this lane.** `latestUpdateBlock(asset)` is the
+   block of a packed update shared by two lane slots. A fresh update for
+   the adjacent lane can leave this lane stale. Reject a zero update block,
+   a zero price, a zero quote or a reverted quote. For off-chain pricing
+   decode the lane's age, price and both bid and ask retreat values from
+   the same packed word. Age `255` means unavailable. The price expires
+   when `currentBlock + age > latestUpdateBlock + blockDelay(asset)`.
+   Refresh both retreats even when the anchor price is unchanged.
+3. **Check liquidity across the whole route.** Apply every fill, including
+   fees, before quoting the next leg against the same Diamond. A BNB sale
+   draws from the same USDT reserve as a subsequent BTCB sale.
+4. **Simulate the full executor call.** Use the real sender, router,
+   recipient, approvals, native value, gas pricing, slippage limits and
+   deadline. Exclude the route if simulation fails or the resulting token
+   amounts violate the limits.
+
+### Off-chain pricing and transaction fees
+
+Use the Diamond RPC quote as the reference for each direction and order
+mode. The V1 math package and the earlier V2 packages at version `0.4.1`
+target different contract layouts. Include the immediate caller's partner
+settings for the output asset and the transaction origin's fee policy.
+
+Check these settings before relying on local math. The [trading ABI](../abi/DiamondV2.trading.abi.json)
+covers quotes and swaps. For configuration reads, use these additional Viem
+ABI entries in your client.
+
+~~~js
+import { parseAbi } from 'viem';
+
+const configAbi = parseAbi([
+  'function mevTaxParams() view returns (uint64 thresholdWei, uint64 scaleWei)',
+  'function pancakeGuardConfig(address asset) view returns ((address pool, address quoter, address wrappedNative, uint32 twapWindowSeconds, uint32 maxOverpayPpm, uint32 minSwapWealthPpm))',
+  'function moolahGuardEnabled(address asset) view returns (bool)',
+]);
+~~~
+
+| Read on the Diamond | Effect on routing |
+| --- | --- |
+| `mevTaxParams()` | Returns `(uint64 thresholdWei, uint64 scaleWei)`. With a nonzero scale, a priority fee above the threshold can change the quote, including for partners. |
+| `pancakeGuardConfig(asset)` | A nonzero `quoter` enables the guard, which can cap output or make a quote unavailable. |
+| `moolahGuardEnabled(asset)` | An enabled Moolah guard can prevent a swap. |
+
+At block `139482440`, the MEV tax parameters were `(0, 0)` and both guards
+were disabled on all three lanes. On a local fork with a 1 gwei priority
+fee, enabling the tax with a zero threshold and a 100 gwei scale changed
+all 12 reference quotes. The Rust and TypeScript implementations we tested
+did not account for that tax. If a setting is unknown or unsupported, use
+RPC and full transaction simulation with the intended gas parameters, or
+skip the route.
 
 ## Verify your executor
 
@@ -83,6 +137,9 @@ the repository root with
 `BSC_RPC_URL` and `DIAMOND_CALLER` set. Use the immediate caller that the pool
 will see, including the router address if the router executes the swap.
 Set `DIAMOND_ASSET` to `BNB`, `BTCB`, or `NVDAB`.
+These direct-call examples assume the MEV tax is disabled. For a routed
+swap, follow the [transaction fee checks](#off-chain-pricing-and-transaction-fees)
+and simulate the transaction through your router.
 
 The amount is the first argument to both quote functions. BID quotes the
 base asset into USDT. ASK quotes USDT into the base asset. Quote amounts
@@ -108,20 +165,28 @@ const { asset: base } = market;
 const { address, cash } = deployment;
 const contract = { address, abi, account };
 
-async function readStatus(blockNumber) {
+async function unavailableReason(blockNumber) {
   const request = { ...contract, blockNumber };
-  const [paused, lanePaused, latestUpdateBlock] = await Promise.all([
+  const [paused, lanePaused, latestUpdateBlock, delay, laneId] = await Promise.all([
     publicClient.readContract({ ...request, functionName: 'paused' }),
     publicClient.readContract({ ...request, functionName: 'lanePaused', args: [base.address] }),
     publicClient.readContract({ ...request, functionName: 'latestUpdateBlock', args: [base.address] }),
+    publicClient.readContract({ ...request, functionName: 'blockDelay', args: [base.address] }),
+    publicClient.readContract({ ...request, functionName: 'laneId', args: [base.address] }),
   ]);
-  return { paused: paused || lanePaused, latestUpdateBlock };
+  if (laneId !== BigInt(market.laneId)) throw new Error('Unexpected Diamond lane');
+  if (paused || lanePaused) return 'paused';
+  if (latestUpdateBlock === 0n) return 'awaiting initial price';
+  // A lane can be older than its packed update. The RPC quote checks its age.
+  if (blockNumber > latestUpdateBlock + delay) return 'expired';
+  return null;
 }
 
+if (await publicClient.getChainId() !== deployment.chainId) throw new Error('Wrong chain');
 const blockNumber = await publicClient.getBlockNumber();
-const status = await readStatus(blockNumber);
-if (status.paused || status.latestUpdateBlock === 0n) {
-  console.log({ market: market.symbol, status: status.paused ? 'paused' : 'awaiting initial price' });
+const status = await unavailableReason(blockNumber);
+if (status !== null) {
+  console.log({ market: market.symbol, status });
 } else {
   const request = { ...contract, blockNumber };
   const [bidOut, askOut] = await Promise.all([
@@ -164,16 +229,15 @@ the Diamond's immediate caller and the signed spender is the Diamond. An
 aggregator can also collect user funds through its own Permit2 flow and
 settle with the direct Diamond overload using the router's allowance.
 
-The examples below reuse the setup above. They check the pause before
-quoting and simulate the transaction with the caller, limit, recipient, and
-deadline that will be used for execution.
+The examples below reuse the RPC setup above. They check both pauses and
+the update block before quoting. For the exact-output example, the target
+is 0.0001 BTCB or 0.01 units of the other base assets.
 
 ~~~js
 async function readyBlock() {
   const block = await publicClient.getBlock();
-  const status = await readStatus(block.number);
-  if (status.paused) throw new Error('Diamond V2 market is paused');
-  if (status.latestUpdateBlock === 0n) throw new Error('Diamond V2 market has no initial price');
+  const status = await unavailableReason(block.number);
+  if (status !== null) throw new Error('Diamond V2 market unavailable: ' + status);
   return block;
 }
 
@@ -205,7 +269,7 @@ async function prepareExactInput() {
 // Buy an exact amount of the base asset with USDT.
 async function prepareExactOutput() {
   const block = await readyBlock();
-  const amountOut = parseUnits('0.01', base.decimals);
+  const amountOut = parseUnits(base.symbol === 'BTCB' ? '0.0001' : '0.01', base.decimals);
   const amountIn = await publicClient.readContract({
     ...contract, blockNumber: block.number, functionName: 'quoteExactOut',
     args: [amountOut, cash.address, base.address],
@@ -234,6 +298,28 @@ simulation, submit its `request` with a BSC wallet client for the same
 account when the user confirms the trade.
 
 ## Events and reserves
+
+The example uses `address` and `abi` from the [RPC setup](#quote-through-rpc).
+Filter by the Diamond address and the `SwapExecuted` signature before
+decoding a receipt with the trading ABI. A partner swap can also emit
+`PartnerFeeTaken`, which is absent from this ABI. Decoding every log
+strictly can therefore fail on a successful swap. Use the fee fields on
+`SwapExecuted` to account for the partner fee once.
+
+~~~js
+import { decodeEventLog, toEventSelector } from 'viem';
+
+const swapTopic = toEventSelector(abi.find(
+  (item) => item.type === 'event' && item.name === 'SwapExecuted',
+));
+
+function diamondSwaps(receipt) {
+  return receipt.logs
+    .filter((log) => log.address.toLowerCase() === address.toLowerCase()
+      && log.topics[0] === swapTopic)
+    .map(({ data, topics }) => decodeEventLog({ abi, data, topics, strict: true }).args);
+}
+~~~
 
 - `SwapExecuted` indexes `router`, `assetIn`, and `assetOut`. Determine the
   market from the ordered assets. The event also carries `exactIn`,

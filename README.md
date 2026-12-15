@@ -16,6 +16,12 @@ each source independently before routing.
 Use the [V2 guide](docs/diamond-v2.md) to register each lane, then try the
 [RPC quickstart](examples/diamond-v2-rpc/README.md) and
 [Foundry fork tests](examples/diamond-v2-foundry/README.md).
+
+For off-chain quotes, install
+[Rust `lunarbase-v2-math`](https://crates.io/crates/lunarbase-v2-math) or
+[TypeScript `@lunarbase-gg/v2-math`](https://www.npmjs.com/package/@lunarbase-gg/v2-math).
+Both ship with a [direct-pair example and snapshot reader](docs/diamond-v2.md#diamond-v2-math-packages).
+
 Keep each V2 lane disabled until it passes the [routing checks](docs/diamond-v2.md#routing-checks).
 V2 uses `0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE` for native BNB.
 V1 uses `address(0)`.

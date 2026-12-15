@@ -9,6 +9,7 @@ to identify a market.
 | --- | --- |
 | [Deployment registry](../mainnet/diamond-v2.json) | Chain ID, contract, assets, lane IDs, and the observed pause status |
 | [Trading ABI](../abi/DiamondV2.trading.abi.json) | Quote and swap selectors, status getters, errors, and event topics |
+| [Rust and TypeScript packages](#diamond-v2-math-packages) | Simulate exact-input and exact-output trades from a local snapshot |
 | [RPC quickstart](../examples/diamond-v2-rpc/README.md) | Run a quote or swap simulation with Node.js and Viem |
 | [Foundry tests](../examples/diamond-v2-foundry/README.md) | Run V1 and V2 through one test router on a BSC fork |
 
@@ -77,6 +78,35 @@ block changes and before submitting the route.
    recipient, approvals, native value, gas pricing, slippage limits and
    deadline. Exclude the route if simulation fails or the resulting token
    amounts violate the limits.
+
+### Diamond V2 math packages
+
+Keep the V1 adapter installed. Choose the Diamond package for your runtime.
+
+| Runtime | Package | Install |
+| --- | --- | --- |
+| Rust | [lunarbase-v2-math](https://crates.io/crates/lunarbase-v2-math) · [API](https://docs.rs/lunarbase-v2-math/0.1.0/lunarbase_v2_math/) | `cargo add lunarbase-v2-math@0.1.0` |
+| TypeScript / Node.js (ESM and CommonJS) | [@lunarbase-gg/v2-math](https://www.npmjs.com/package/@lunarbase-gg/v2-math) | `npm install @lunarbase-gg/v2-math@0.1.0` |
+
+1. **Read a snapshot.** Both packages include `integration/core-views.json`
+   for state reads. Follow `integration/rust/main.rs` or
+   `integration/typescript/watch.ts` to read the packed price and router
+   membership at the same block hash. The readers expect storage version 5.
+   Use the [trading ABI](../abi/DiamondV2.trading.abi.json) for RPC quotes and swaps.
+2. **Quote one USDT market.** Start with `integration/direct.rs` or
+   `integration/direct.ts`. For BNB/USDT, register only the BNB lane.
+   USDT is the shared CASH token. BID sells BNB for USDT and ASK buys BNB
+   with USDT. Pass the input amount for exact input or the requested output
+   for exact output, in the corresponding token’s smallest units.
+3. **Match the caller.** The lane builder defaults to a fee exemption.
+   For a non-exempt caller, use `no_whitelist()` in Rust or `noWhitelist()`
+   in TypeScript. Check the [fee and guard settings](#off-chain-pricing-and-transaction-fees)
+   before enabling local pricing. Discard unavailable quotes and run the
+   [routing checks](#routing-checks) before execution.
+
+For a BASE-to-BASE route, register both BASE lanes in one `LBCore` and
+route through USDT. Simulate fills in execution order to update the shared
+reserve. The router must execute both legs on-chain.
 
 ### Off-chain pricing and transaction fees
 
